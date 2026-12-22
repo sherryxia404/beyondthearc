@@ -205,8 +205,12 @@ h1,h2,h3,p{margin:0}h1{font:normal min(8vw,13vh)/1 Geo;letter-spacing:-.055em;-w
 #flight{position:fixed;top:0;left:0;width:1000px;height:730px;z-index:6;transform-origin:0 0;pointer-events:none}
 #enter{position:absolute;top:calc(50% + min(32vw,34vh));left:50%;transform:translateX(-50%);color:var(--red);font-size:clamp(24px,4vh,46px);letter-spacing:.055em;white-space:nowrap;-webkit-text-stroke:.02em;padding:10px}
 #enter span{display:inline-block;transition:translate .25s}#enter:hover span{translate:10px}
-.depart .coverTitle{animation:up .5s both}.depart #enter{animation:down .45s both}
-@keyframes up{to{translate:0 -8vh;opacity:0}}@keyframes down{to{translate:0 6vh;opacity:0}}
+.depart .coverTitle,.depart article h1,.depart article .tag{visibility:hidden}
+#letters{position:fixed;inset:0;z-index:5;pointer-events:none}
+#letters>*{position:absolute;white-space:pre;letter-spacing:0;transform-origin:0 0;will-change:transform}
+.depart #story,.depart .row{animation:settle .28s .5s both}@keyframes settle{from{opacity:0}}
+.depart #enter{animation:down .45s both}
+@keyframes down{to{translate:0 6vh;opacity:0}}
 header,nav,.brand,.row,.tools,.legend,footer,.switch,.head{display:flex;align-items:center}
 header,footer,.head{justify-content:space-between}
 /* Keep the same layout viewport on short and scrolling views. */
@@ -864,9 +868,84 @@ function renderFlight(f=0){
  const size=mix(Math.min(w*.795,h*.765),target.width)
  const x=mix(w*.5,target.x+target.width/2)
  const y=mix(h*.533,target.y+target.height*436/730)
- flight.style.transform='translate3d('+(x-size*.5)+'px,'+(y-size*.436)+'px,0) scale('+size/1000+')'
+ // Fixed layers start inside the scrollbar gutter; page measurements start at the window edge.
+ const edge=poster.getBoundingClientRect().left
+ flight.style.transform='translate3d('+(x-edge-size*.5)+'px,'+(y-size*.436)+'px,0) scale('+size/1000+')'
+}
+// Cover title to page title: every letter is copied at its landing spot, then thrown in from the cover.
+// Each one winds up, sprints with a forward slant and a red afterimage, and slams into place.
+const WIND=120,DASH=250,FLIGHT=1150,COURT=820
+const bounce=u=>{const n=7.5625,d=2.75;if(u<1/d)return n*u*u;if(u<2/d)return n*(u-=1.5/d)*u+.75;if(u<2.5/d)return n*(u-=2.25/d)*u+.9375;return n*(u-=2.625/d)*u+.984375}
+// Travel along the path: a small step back, a hard sprint, then a damped overshoot (in units of k).
+function thrown(ms,k){
+ if(ms<=0)return 0
+ if(ms<WIND)return -k*.8*smooth(ms/WIND)
+ const u=(ms-WIND)/DASH
+ if(u<1){const e=u<.45?(u/.45)**3*.3:1-.7*(1-(u-.45)/.55)**3;return -k*.8+(1+k*.8)*e}
+ const v=(ms-WIND-DASH)/1000
+ return 1+k*Math.exp(-13*v)*Math.sin(30*v)*1.7
+}
+function liftLetters(){
+ const layer=document.createElement('div'),parts=[];layer.id='letters';layer.setAttribute('aria-hidden','true')
+ const cover=document.querySelectorAll('.coverTitle text'),tag=$('article .tag'),title=$('article h1'),wide=innerWidth>780
+ function fly(source,target,start,step,heavy){
+  const m=source.getScreenCTM(),chars=[],range=document.createRange(),walk=document.createTreeWalker(target,NodeFilter.SHOW_TEXT)
+  while(walk.nextNode()){const t=walk.currentNode;for(let i=0;i<t.length;i++)chars.push([t,i])}
+  // Line breaks add spaces on one side only, so match letters and skip spaces.
+  const letters=chars.filter(([t,i])=>t.data[i].trim()),slots=[...source.textContent].map((c,i)=>c.trim()?i:-1).filter(i=>i>=0)
+  const ink=getComputedStyle(source).fill;let top,line=0
+  letters.forEach(([t,i],n)=>{
+   const e=source.getExtentOfChar(slots[n]),style=getComputedStyle(t.parentElement)
+   range.setStart(t,i);range.setEnd(t,i+1)
+   const box=range.getBoundingClientRect(),advance=box.width-(parseFloat(style.letterSpacing)||0)
+   top??=box.top
+   const drops=box.top>top+box.height/2 // second line: hits the floor first, then sprints under the first
+   const make=ghost=>{
+    const node=document.createElement('span')
+    node.textContent=style.textTransform==='uppercase'?t.data[i].toUpperCase():t.data[i]
+    node.style.cssText='font:'+style.font+';line-height:'+box.height+'px;color:'+(ghost?'var(--red)':style.color)+';-webkit-text-stroke:'+style.webkitTextStrokeWidth
+    layer.append(node);return node
+   }
+   const ghosts=heavy?[make(1),make(1)]:[]
+   parts.push({node:make(),ghosts,h:box.height,heavy,drops,ball:heavy&&drops&&t.data[i]==='.',
+    from:{x:m.a*e.x+m.e,y:m.d*e.y+m.f,sx:m.a*e.width/advance,sy:m.d*e.height/box.height},to:{x:box.left,y:box.top},
+    delay:start+step*(drops?line++:n)+(drops?70:0),ink:ink===style.color?'':ink,color:style.color})
+  })
+ }
+ fly(cover[0],tag,0,wide?5:2,false);fly(cover[1],title,20,wide?17:7,true)
+ const marks=$('.coverTitle path').getBoundingClientRect(),pseudo=getComputedStyle(tag,'::before'),w=parseFloat(pseudo.width),h=parseFloat(pseudo.height),slashes=document.createElement('i'),t=tag.getBoundingClientRect()
+ slashes.style.cssText='width:'+w+'px;height:'+h+'px;background:'+pseudo.backgroundImage
+ const half=h*Math.tan(25*Math.PI/180)/2,k=marks.width/(w-2+half*2)
+ layer.append(slashes)
+ parts.push({node:slashes,ghosts:[],h,delay:0,mark:1,from:{x:marks.left+half*k,y:marks.top,sx:k,sy:marks.height/h},to:{x:t.left,y:t.top+(t.height-h)/2}})
+ document.body.append(layer)
+ layer.style.translate=-layer.getBoundingClientRect().left+'px'
+ function place(p,node,ms,rest){
+  const {from,to,h,delay,heavy,drops,ball,mark}=p,dx=to.x-from.x,dy=to.y-from.y,far=Math.hypot(dx,dy)||1,push=Math.min(.05,(wide?13:7)/far)
+  const at=q=>rest?1:thrown(q-delay,push),g=at(ms),c=clamp01(g),speed=rest?0:(at(ms+7)-at(ms-7))*far/(wide?95:60)
+  let y=from.y+dy*g,squash=0
+  const hit=ms-delay-(drops?WIND+130:WIND+DASH)
+  if(drops&&!rest)y=from.y+dy*(ball?bounce(clamp01((ms-delay-60)/620)):clamp01((ms-delay-60)/(WIND+70))**2)
+  if(!rest&&hit>0&&heavy&&!ball)squash=.2*Math.exp(-hit/75)*Math.cos(hit/42)
+  const lean=mark?0:Math.max(-30,Math.min(14,-Math.sign(dx||-1)*-speed*24)),stretch=1+Math.min(.28,Math.abs(speed)*.22)+squash*.45
+  node.style.transform='translate('+(from.x+dx*g)+'px,'+y+'px) scale('+(from.sx+(1-from.sx)*c)+','+(from.sy+(1-from.sy)*c)+') translateY('+h+'px) skewX('+(mark?0:lean)+'deg) scale('+(mark?1+Math.abs(speed)*.5:stretch)+','+(1-squash)+') translateY('+-h+'px)'+(mark?' translateY('+h/2+'px) skewX(-25deg) translateY('+-h/2+'px)':'')
+  return {speed:Math.abs(speed),c}
+ }
+ return {layer,move(ms){
+  const rest=ms>=FLIGHT
+  for(const p of parts){
+   const {speed,c}=place(p,p.node,ms,rest)
+   p.ghosts.forEach((n,i)=>{place(p,n,ms-26*(i+1),rest);n.style.opacity=rest?0:Math.min(1,speed*1.3)*[.34,.16][i]})
+   if(p.ink)p.node.style.color='color-mix(in srgb,'+p.color+' '+100*c+'%,'+p.ink+')'
+  }
+  // The court takes the hit as each line lands.
+  let kick=0
+  for(const [when,force] of [[WIND+DASH+30,1],[WIND+DASH+190,.8]]){const v=ms-when;if(v>0)kick+=force*Math.exp(-v/70)*Math.sin(v/17)}
+  $('main').style.translate=rest?'':'0 '+(kick*(wide?7:4)).toFixed(2)+'px'
+ }}
 }
 function landing(){
+ update() // fill the page first so the title and court land where they will stay
  cancelAnimationFrame(frame);body.className='cover';poster.hidden=flight.hidden=false
  $('main').inert=$('header').inert=true;poster.inert=false
  window.scrollTo(0,0);angle=0;over=false;scene(.56,1)
@@ -879,15 +958,19 @@ enter.onclick=()=>{
  moving=true;poster.inert=true
  const start=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  body.classList.add('reveal')
- if(!reduced)body.classList.add('depart')
+ const letters=reduced?null:liftLetters()
+ if(letters){letters.move(0);body.classList.add('depart')}
  function advance(now){
- const f=reduced?1:clamp01((now-start)/720)
+ const ms=now-start,f=reduced?1:clamp01(ms/COURT)
+ letters?.move(ms)
  poster.style.opacity=1-smooth(f/.88)
  angle=defaultAngle*smooth(f);scene(.56-.075*smooth(f),1-smooth(f))
  fc.clearRect(0,0,2000,1460);fc.drawImage(base,0,0);renderFlight(f)
- if(f<1)return requestAnimationFrame(advance)
+ // Once the court is level, scene() leaves the hoop to draw(); keep it up until the title lands.
+ if(f===1){c=fc;c.save();c.setTransform(2,0,0,2,0,0);backboard();basket();c.restore()}
+ if(letters&&ms<FLIGHT)return requestAnimationFrame(advance)
  poster.hidden=flight.hidden=true;poster.style.opacity=''
- body.className='';moving=false
+ body.className='';moving=false;letters?.layer.remove()
  $('main').inert=$('header').inert=false
  update();draw(0);$('#court').focus({preventScroll:true})
  }

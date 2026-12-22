@@ -209,6 +209,10 @@ h1,h2,h3,p{margin:0}h1{font:normal min(8vw,13vh)/1 Geo;letter-spacing:-.055em;-w
 @keyframes up{to{translate:0 -8vh;opacity:0}}@keyframes down{to{translate:0 6vh;opacity:0}}
 header,nav,.brand,.row,.tools,.legend,footer,.switch,.head{display:flex;align-items:center}
 header,footer,.head{justify-content:space-between}
+/* Keep the same layout viewport on short and scrolling views. */
+html{overflow-y:scroll}
+@supports (scrollbar-gutter:stable){html{overflow-y:auto;scrollbar-gutter:stable}}
+html:has(body.cover){overflow-y:hidden}
 header,main{width:94%;max-width:1800px;margin:auto}
 header{height:clamp(60px,8vh,82px);border-bottom:2px solid;position:sticky;top:0;z-index:4;background:var(--paper)}
 .brand{font:italic clamp(18px,2vw,33px) Anton;text-transform:uppercase;gap:10px;padding:0}
@@ -272,7 +276,12 @@ figcaption .mode{display:flex;align-items:center;white-space:nowrap;color:#716b6
 #season{padding:16px 0 48px;font-size:clamp(17px,1.4vw,24px)}
 .dTitle h1{font-size:min(8.75vw,165px);line-height:.95;letter-spacing:-.045em;white-space:nowrap;-webkit-text-stroke:.042em}
 .dTitle .tag{color:var(--ink);letter-spacing:.19em;margin:10px 0 18px}
-.dTitle .tag:after{content:'';flex:1;border-top:var(--rule)}
+.dTitle .tag{width:fit-content;padding-left:3px}
+#season .dTitle .tag{gap:.75em;letter-spacing:.115em;font-size:clamp(14px,1.4vw,22px);margin:8px 0 14px}
+#season .dTitle .tag span{color:var(--red);white-space:nowrap;letter-spacing:.065em}
+#season .dTitle .tag span:before{content:' / ';margin-right:.55em}
+@media(max-width:480px){#season .dTitle .tag{font-size:clamp(12px,3.5vw,15px);letter-spacing:.04em;gap:.45em}#season .dTitle .tag:before{width:18px;height:11px}}
+
 .filters,.filters>div,.group,.key,.lead,.bar,.record,.logTools,.pager{display:flex;align-items:center}
 .filters{gap:3vw;border-block:var(--rule);padding:8px 0;flex-wrap:wrap}
 .filters>div{gap:14px;text-transform:uppercase;letter-spacing:.08em}
@@ -381,7 +390,7 @@ button:disabled{opacity:.4;cursor:default}details{padding:16px 0}summary{cursor:
 <div class=math><span>2PT</span>573 × 2 ÷ 1,230 <b>0.93</b></div>
 <p>That works out to about 10 extra points per 100 three-point attempts. The comparison uses unrounded values and cannot predict what would happen if the team changed its shot selection.</p></div>
 <div><h2>03 &nbsp; Reading the map</h2>
-<p>Red dots show makes and dark dots show misses. Shots at the same location overlap. We align all shots to one basket and show three backcourt attempts at the half-court line.</p>
+<p>Red dots show makes and dark dots show misses. Shots at the same location overlap. Three attempts fall on the opposite side of the drawn arc from their recorded shot type. We use the recorded value for scoring. We align all shots to one basket. Three other attempts came from the backcourt and appear at half court.</p>
 <p>Replay randomly samples up to 32 shots without replacement. The arcs, release heights and rim contacts are simulated. Choose a shot in the Dashboard log to replay it alone.</p></div>
 <div><h2>04 &nbsp; Using filters</h2>
 <p>Player and quarter change the points-per-attempt comparison. Shot type also changes the accuracy and counts. Result filters the map only. Overtime combines both extra periods.</p>
@@ -631,7 +640,7 @@ document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>view(i))
 $('#court').setAttribute('aria-current','page')
 function controls(id,opts){return '<div class=group id="'+id+'">'+opts.map(v=>'<button>'+v+'</button>').join('')+'</div>'}
 season.innerHTML=`
-<div class=dTitle><h1>WHAT MADE THE DIFFERENCE?<em>.</em></h1><div class=tag>Wisconsin Women’s Basketball &nbsp; / &nbsp; 2025–26</div></div>
+<div class=dTitle><h1>WHAT MADE THE DIFFERENCE?<em>.</em></h1><div class=tag>Wisconsin Women’s Basketball <span>2025–26</span></div></div>
 <div class=filters><div>Venue ${controls('sites',['All',...venues])}</div><div>Outcome ${controls('outcomes',['All','Win','Loss'])}</div><output id=total></output><button id=jump>Shot log ↓</button></div>
 <div id=summary></div>
 <div class=lower>
@@ -659,8 +668,8 @@ function refresh(){
  if(empty){$('#summary').innerHTML='<p>No games match these filters. Choose another venue or outcome.</p>';renderLog();return}
  const sets=groups(),home=sets[0][1],away=sets[1]?.[1],avg=g=>mean(g,r=>r[3]),gap=away?avg(home)-avg(away):avg(home)
  const twos=g=>mean(g,r=>2*(r[11]-r[9])),points=away?twos(home)-twos(away):twos(home)
- const intro=site==='All'&&outcome==='All'?'The Badgers went 12–5 at home, scoring '+fmt(gap)+' more points per game than on the road.':away?'Wisconsin scored '+fmt(Math.abs(gap))+' '+(gap>=0?'more':'fewer')+' points per game at home than away.':'Wisconsin averaged '+fmt(gap)+' points in '+filtered.length+' '+site.toLowerCase()+' '+(filtered.length===1?'game.':'games.')
- const detail=away?'Two-point scoring was '+fmt(Math.abs(points))+' points '+(points>=0?'higher':'lower')+' at home.':'Two-pointers contributed '+fmt(points)+' points per game.'
+ const intro=site==='All'&&outcome==='All'?'The Badgers went 12‑5 at home, scoring '+fmt(gap)+' more points per game than on the road.':away?'Wisconsin scored '+fmt(Math.abs(gap))+' '+(gap>=0?'more':'fewer')+' points per game at home than away.':'Wisconsin averaged '+fmt(gap)+' points in '+filtered.length+' '+site.toLowerCase()+' '+(filtered.length===1?'game.':'games.')
+ const detail=site==='All'&&outcome==='All'?'Two-pointers accounted for '+fmt(points)+' of those extra points per game.':away?'Two-point scoring was '+fmt(Math.abs(points))+' points '+(points>=0?'higher':'lower')+' at home.':'Two-pointers contributed '+fmt(points)+' points per game.'
  $('#summary').innerHTML=`<div class=lead><div class=big>${away&&gap>0?'+':''}${fmt(gap)}<br><span>PPG</span></div><p>${intro}<small>${detail}</small></p><div><small>Points per game</small>${sets.map(([v,g])=>'<div class=bar><span>'+v+'</span><div><i style="width:'+avg(g)+'%"></i></div>'+fmt(avg(g))+'</div>').join('')}</div></div>
  <div class=module><div class=head><h2>SCORING BY VENUE</h2><div class=key><i></i>Scored <i class=gray></i>Allowed</div></div>${dotChart(sets.map(([v,g])=>[v,avg(g),mean(g,r=>r[4])]))}</div>`
  const mapGroups=sets.length===3?sets.slice(0,2):sets
